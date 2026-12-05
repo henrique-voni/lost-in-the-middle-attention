@@ -21,6 +21,12 @@ def score_answer(prediction: str, answers: list[str]) -> int:
     return int(any(normalize_answer(a) in pred for a in answers))
 
 
+def mcnemar_p(b: int, c: int) -> float:
+    """McNemar exato: b e c são os pares discordantes (acerta só em A / só em B)."""
+    n, k = int(b) + int(c), min(int(b), int(c))
+    return min(1.0, 2 * sum(math.comb(n, i) for i in range(k + 1)) / 2**n) if n else 1.0
+
+
 def wilson_ci(k: int, n: int, z: float = 1.96) -> tuple[float, float]:
     p = k / n
     denom = 1 + z**2 / n
