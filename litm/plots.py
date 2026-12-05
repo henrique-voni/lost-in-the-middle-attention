@@ -107,6 +107,7 @@ def plot_layer_heatmap(rel: np.ndarray, positions: np.ndarray, model: str, path:
         im = ax.imshow(mat, aspect="auto", origin="lower", cmap=BLUES,
                        extent=(positions[0] - 0.5, positions[-1] + 0.5, -0.5, mat.shape[0] - 0.5))
         fig.colorbar(im, ax=ax, label="Atenção relativa no documento relevante")
+        ax.set_xticks([1, 5, 10, 15, 20])
         ax.set_xlabel("Posição do documento relevante entre 20")
         ax.set_ylabel("Camada")
         ax.set_title(f"{_name(model)}: atenção no documento relevante por camada", loc="left", fontsize=11)
