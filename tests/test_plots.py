@@ -33,7 +33,7 @@ def test_accuracy_table():
 def test_figures_smoke(tmp_path):
     df = pd.DataFrame({"model": "m", "position": [1, 10, 20] * 2, "qid": [0] * 3 + [1] * 3, "correct": [1, 0, 1, 1, 1, 0]})
     tables, rels = {"m": accuracy_table(df)}, {"m": (_rel(), POS)}
-    plot_main(tables, {"m": gold_curve(_rel(), POS)}, tmp_path / "main.png")
+    plot_main(tables, {"m": gold_curve(_rel(), POS)}, {"m": (0.3, 0.9)}, tmp_path / "main.png")
     plot_layer_heatmap(_rel(), POS, "m", tmp_path / "heat.png")
     make_gif(rels, tables, tmp_path / "post.gif", mp4=False)
     for f in ["main.png", "heat.png", "post.gif"]:

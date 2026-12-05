@@ -63,12 +63,13 @@ def _direct_labels(ax, ends, min_gap):
     for _, y, _ in ends:
         ys.append(max(y, ys[-1] + min_gap) if ys else y)
     for (m, _, _c), y in zip(ends, ys):
-        ax.annotate(_name(m), (20, y), xytext=(12, 0), textcoords="offset points",
+        ax.annotate(_name(m), (20, y), xytext=(18, 0), textcoords="offset points",
                     va="center", color=INK, fontsize=9,
                     annotation_clip=False)
 
 
-def plot_main(tables: dict, curves: dict, path: Path) -> None:
+def plot_main(tables: dict, curves: dict, refs: dict, path: Path) -> None:
+    """refs[modelo] = (acurácia sem documentos, acurácia só com o ouro), as referências do paper."""
     with plt.rc_context(STYLE):
         fig, (a1, a2) = plt.subplots(2, 1, figsize=(8, 7.5), sharex=True, constrained_layout=True)
         ends1, ends2 = [], []
@@ -78,6 +79,14 @@ def plot_main(tables: dict, curves: dict, path: Path) -> None:
             a1.errorbar(t.position + dodge, 100 * t.acc, yerr=[100 * (t.acc - t.lo), 100 * (t.hi - t.acc)],
                         color=c, lw=2, marker="o", ms=7, capsize=3, label=_name(m))
             ends1.append((m, 100 * t.acc.iloc[-1], c))
+        for i, m in enumerate(refs):
+            for v in refs[m]:
+                a1.axhline(100 * v, color=_color(m, i), lw=1, ls="--", alpha=0.8)
+        oracle, closed = min(r[1] for r in refs.values()), max(r[0] for r in refs.values())
+        a1.annotate("só o documento relevante", (1, 100 * oracle), xytext=(0, -12), textcoords="offset points",
+                    fontsize=8, color=INK2)
+        a1.annotate("sem documentos (de memória)", (1, 100 * closed), xytext=(0, 4), textcoords="offset points",
+                    fontsize=8, color=INK2)
         for i, m in enumerate(curves):
             mean, ci = curves[m]
             assert len(mean) == 20, "o Experimento 2 cobre as 20 posições"
@@ -87,7 +96,7 @@ def plot_main(tables: dict, curves: dict, path: Path) -> None:
             ends2.append((m, mean[-1], _color(m, i)))
         a2.axhline(1.0, color=INK2, lw=1, ls="--")
         a2.annotate("atenção uniforme", (1, 1.0), xytext=(0, 4), textcoords="offset points", fontsize=8, color=INK2)
-        _direct_labels(a1, ends1, 3.0)
+        _direct_labels(a1, ends1, 4.5)
         _direct_labels(a2, ends2, 0.25)
         a1.set_ylabel("Acurácia (%)")
         a1.set_title("Acurácia × posição do documento relevante (IC 95%)", loc="left", fontsize=11)
@@ -95,7 +104,8 @@ def plot_main(tables: dict, curves: dict, path: Path) -> None:
         a2.set_title("Atenção no documento relevante (1 = proporcional ao tamanho)", loc="left", fontsize=11)
         a2.set_xlabel("Posição do documento relevante entre 20")
         a2.set_xticks([1, 5, 10, 15, 20])
-        a1.legend(loc="lower left", frameon=False, ncol=3, fontsize=9)
+        a1.set_ylim(20, 100)
+        a1.legend(loc="upper left", frameon=False, ncol=3, fontsize=9)
         fig.savefig(path, dpi=200)
         plt.close(fig)
 
