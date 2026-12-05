@@ -3,6 +3,7 @@
 Exemplos:
   python scripts/run_experiments.py --model qwen3-4b --exp accuracy --n 300
   python scripts/run_experiments.py --model qwen3-4b --exp attention --n 100
+  python scripts/run_experiments.py --model qwen3-4b --exp closedbook --n 300  # e oracle
 """
 import argparse
 import sys
@@ -16,14 +17,14 @@ from tqdm.auto import tqdm
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from litm.analysis import relative_doc_attention, score_answer  # noqa: E402
-from litm.data import build_prompt, download, load_examples, move_gold, sample_ids  # noqa: E402
+from litm.data import build_prompt, download, load_examples, move_gold, qa_prompt, sample_ids  # noqa: E402
 from litm.model import chat_text, doc_token_spans, generate, last_row_attention, load  # noqa: E402
 
 
 def main(argv: list[str] | None = None) -> None:
     p = argparse.ArgumentParser()
     p.add_argument("--model", required=True)
-    p.add_argument("--exp", choices=["accuracy", "attention"], required=True)
+    p.add_argument("--exp", choices=["accuracy", "attention", "closedbook", "oracle"], required=True)
     p.add_argument("--n", type=int, required=True)
     p.add_argument("--positions", default=None, help="1-based, ex.: 1,5,10,15,20")
     p.add_argument("--out", default="results")
@@ -32,6 +33,8 @@ def main(argv: list[str] | None = None) -> None:
 
     default = "1,5,10,15,20" if a.exp == "accuracy" else ",".join(map(str, range(1, 21)))
     positions = [int(x) for x in (a.positions or default).split(",")]
+    if a.exp in ("closedbook", "oracle"):
+        positions = [0]  # referências do paper: sem posição
     examples = load_examples(Path(a.data) if a.data else download())
     qids = sample_ids(len(examples), a.n)
     model, tok = load(a.model)
@@ -40,19 +43,19 @@ def main(argv: list[str] | None = None) -> None:
     t0 = time.time()
 
     # Gravação incremental: um run interrompido (crash, queda do Colab) continua de onde parou.
-    if a.exp == "accuracy":
-        path = out / f"accuracy_{a.model}.csv"
+    if a.exp != "attention":
+        path = out / f"{a.exp}_{a.model}.csv"
         cols = ["model", "position", "qid", "correct", "answer"]
         done = set(map(tuple, pd.read_csv(path)[["qid", "position"]].values)) if path.exists() else set()
         if not path.exists():
             pd.DataFrame(columns=cols).to_csv(path, index=False)
-        for qid in tqdm(qids, desc=f"{a.model} accuracy"):
+        for qid in tqdm(qids, desc=f"{a.model} {a.exp}"):
             ex = examples[qid]
             rows = []
             for pos in positions:
                 if (qid, pos) in done:
                     continue
-                text = chat_text(tok, build_prompt(ex["question"], move_gold(ex, pos))[0])
+                text = chat_text(tok, qa_prompt(ex, a.exp, pos))
                 ans = generate(model, tok, text)
                 rows.append((a.model, pos, qid, score_answer(ans, ex["answers"]), ans.split("\n")[0].strip()))
             pd.DataFrame(rows, columns=cols).to_csv(path, mode="a", header=False, index=False)

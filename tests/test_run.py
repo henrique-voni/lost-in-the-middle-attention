@@ -48,3 +48,10 @@ def test_smoke_attention(tmp_path):
     assert z["rel"].shape == (2, 2, 30, 20)  # SmolLM2-135M tem 30 camadas
     assert np.isfinite(z["rel"]).all()
     assert list(z["positions"]) == [1, 20]
+
+
+def test_smoke_baselines_ignore_positions(tmp_path):
+    for exp in ["closedbook", "oracle"]:
+        main(ARGS + ["--exp", exp, "--out", str(tmp_path)])
+        df = pd.read_csv(tmp_path / f"{exp}_tiny.csv")
+        assert len(df) == 2 and (df.position == 0).all()

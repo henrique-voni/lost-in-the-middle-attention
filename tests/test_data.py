@@ -1,6 +1,6 @@
 from pathlib import Path
 
-from litm.data import build_prompt, load_examples, move_gold, sample_ids
+from litm.data import build_prompt, load_examples, move_gold, qa_prompt, sample_ids
 
 FIX = Path(__file__).parent / "fixtures"
 
@@ -34,3 +34,12 @@ def test_build_prompt_format():
         "search results (some of which might be irrelevant).\n\n"
         "Document [1](Title: A) x\nDocument [2](Title: B) y\n\nQuestion: q?\nAnswer:"
     )
+
+
+def test_qa_prompt_baselines():
+    ex = {"question": "q?", "ctxs": [{"title": "A", "text": "x", "isgold": False},
+                                     {"title": "B", "text": "y", "isgold": True}]}
+    assert qa_prompt(ex, "closedbook") == "Question: q?\nAnswer:"
+    assert "Document [1](Title: B) y\n\nQuestion" in qa_prompt(ex, "oracle")
+    assert "Title: A" not in qa_prompt(ex, "oracle")
+    assert qa_prompt(ex, "accuracy", 1) == build_prompt("q?", move_gold(ex, 1))[0]

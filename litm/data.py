@@ -16,6 +16,7 @@ QA_TEMPLATE = (
     "search results (some of which might be irrelevant).\n\n"
     "{search_results}\n\nQuestion: {question}\nAnswer:"
 )
+CLOSEDBOOK_TEMPLATE = "Question: {question}\nAnswer:"  # prompts/closedbook_qa.prompt, verbatim
 
 
 def download(dest: Path = Path("data")) -> Path:
@@ -53,3 +54,12 @@ def sample_ids(n_total: int, n: int, seed: int = 0) -> list[int]:
 def build_prompt(question: str, ctxs: list[dict]) -> tuple[str, list[str]]:
     docs = [f"Document [{i + 1}](Title: {c['title']}) {c['text']}" for i, c in enumerate(ctxs)]
     return QA_TEMPLATE.format(search_results="\n".join(docs), question=question), docs
+
+
+def qa_prompt(example: dict, exp: str, position: int = 0) -> str:
+    """accuracy: 20 docs com o ouro em `position`. Referências do paper: closedbook (sem docs)
+    e oracle (só o ouro)."""
+    if exp == "closedbook":
+        return CLOSEDBOOK_TEMPLATE.format(question=example["question"])
+    ctxs = [c for c in example["ctxs"] if c["isgold"]] if exp == "oracle" else move_gold(example, position)
+    return build_prompt(example["question"], ctxs)[0]
