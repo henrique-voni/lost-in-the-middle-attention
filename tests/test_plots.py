@@ -2,7 +2,8 @@ import numpy as np
 import pandas as pd
 
 from litm.plots import (accuracy_table, gold_curve, make_gif, plot_layer_heatmap, plot_main,
-                        positional_bias, spotlight_frames)
+                        positional_bias, POST_FRAMES, spotlight_figure, spotlight_frames)
+from matplotlib.text import Text
 
 POS = np.arange(1, 21)
 
@@ -31,6 +32,20 @@ def test_spotlight_frames_average_and_order():
     eye = np.eye(20, dtype=bool)
     assert docs.shape == (20, 20) and np.allclose(gold, 3.0)
     assert np.allclose(docs[eye], 3.0) and np.allclose(docs[~eye], 1.5)
+
+
+def test_post_frames_open_on_the_middle():
+    # 2 quadros/s: abre (e vira a prévia) com a resposta na posição 10 por 4 s, depois varre 1..20
+    assert POST_FRAMES[:8] == [9] * 8 and POST_FRAMES[8] != 9
+    assert sorted(set(POST_FRAMES)) == list(range(20)) and len(POST_FRAMES) / 2 <= 15
+
+
+def test_spotlight_text_readable_on_phone():
+    fig, draw = spotlight_figure({"m": (_rel(), POS)})
+    draw(9)
+    sizes = [t.get_fontsize() for t in fig.findobj(Text)
+             if t.get_text().strip() and t.get_visible() and not t.get_text().startswith("Qwen3-4B")]
+    assert min(sizes) >= 9
 
 
 def test_accuracy_table():

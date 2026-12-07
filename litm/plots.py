@@ -145,8 +145,12 @@ def _fmt(v):
     return f"{v:.1f}".replace(".", ",")
 
 
-def make_gif(rels: dict, path: Path, mp4: bool = True) -> None:
-    """Peça 4:5 (1080×1350) "holofote": 20 folhas brilham pela atenção; a resposta desliza de 1 a 20."""
+# 2 quadros/s: abre (e vira a prévia) com a resposta no meio por 4 s, depois varre 1..20.
+POST_FRAMES = [9] * 8 + list(range(20)) + [19] * 2
+
+
+def spotlight_figure(rels: dict):
+    """Figura 4:5 (1080×1350) "holofote" e a função que desenha o quadro k (resposta na posição k+1)."""
     docs, gold = spotlight_frames(rels)
     norm = LogNorm(0.5, 4.5, clip=True)  # razões: 1× fica no meio da escala, 0,65× e 4× bem separados
     pitch, w, x0, y0, h = 48, 40, 64, 720, 240
@@ -161,7 +165,7 @@ def make_gif(rels: dict, path: Path, mp4: bool = True) -> None:
         ax.text(60, 1300, "Onde uma IA pequena olha\nquando você entrega\n20 documentos", color=DINK,
                 fontsize=20, weight="bold", va="top", linespacing=1.1)
         ax.text(60, 1092, "Média de 3 modelos de 3 a 4 bilhões de parâmetros, 100 perguntas.\n"
-                "Quanto mais claro, mais atenção o modelo dá ao documento.", color=DINK2, fontsize=8.5, va="top")
+                "Quanto mais claro, mais atenção o modelo dá ao documento.", color=DINK2, fontsize=9, va="top")
         for d in range(20):
             x, t = x0 + d * pitch, norm(docs[k, d])
             c = GLOW(t)
@@ -198,22 +202,26 @@ def make_gif(rels: dict, path: Path, mp4: bool = True) -> None:
         cax.clear(); cax.set_facecolor(DARK)
         x = np.arange(1, 21)
         cax.axhline(1.0, color=DINK2, lw=0.8, ls="--")
-        cax.text(20.4, 1.0, "parte justa (1×)", color=DINK2, fontsize=7, va="bottom", ha="right")
+        cax.annotate("parte justa (1×)", (20.4, 1.0), xytext=(0, 4), textcoords="offset points", color=DINK2,
+                     fontsize=9, va="bottom", ha="right")
         cax.plot(x, gold, color="#3a3a3a", lw=2)  # a curva inteira, apagada, para o olho antecipar o U
         cax.plot(x[:p], gold[:p], color=GLOW(0.85), lw=2.5)
         cax.plot(p, v, "o", ms=9, color=ANSWER, mec=DARK, mew=2)
         cax.set_xlim(0.5, 20.5); cax.set_ylim(0, gold.max() * 1.15)
         cax.set_xticks([1, 5, 10, 15, 20]); cax.set_yticks([])
-        cax.tick_params(colors=DINK2, labelsize=8, length=0)
+        cax.tick_params(colors=DINK2, labelsize=9, length=0)
         for side in cax.spines.values():
             side.set_visible(False)
-        cax.set_title("Atenção na resposta conforme a posição dela", color=DINK2, fontsize=8.5, loc="left")
+        cax.set_title("Atenção na resposta conforme a posição dela", color=DINK2, fontsize=9, loc="left")
         ax.text(60, 36, "Qwen3-4B · Phi-4-mini · SmolLM3-3B · perguntas do NQ-Open (Liu et al., 2023)\n"
                 "github.com/henrique-voni/lost-in-the-middle-attention", color=DINK2, fontsize=6.5, va="bottom")
 
-    # ponytail: 2 quadros/s, segura o meio e o fim para dar tempo de ler o destaque
-    frames = [0] * 2 + list(range(10)) + [9] * 3 + list(range(10, 20)) + [19] * 5
-    anim = FuncAnimation(fig, draw, frames=frames)
+    return fig, draw
+
+
+def make_gif(rels: dict, path: Path, mp4: bool = True) -> None:
+    fig, draw = spotlight_figure(rels)
+    anim = FuncAnimation(fig, draw, frames=POST_FRAMES)
     anim.save(path, writer=PillowWriter(fps=2), dpi=200, savefig_kwargs={"facecolor": DARK})
     if mp4 and shutil.which("ffmpeg"):
         anim.save(Path(path).with_suffix(".mp4"), writer=FFMpegWriter(fps=2), dpi=200,
