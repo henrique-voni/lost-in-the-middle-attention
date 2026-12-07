@@ -188,7 +188,7 @@ def spotlight_figure(rels: dict):
             ax.text(x, y0 - 30, label, color=DINK2, fontsize=9, ha=ha, va="top")
         ax.text(60, 632, f"Com a resposta na posição {p}, ela recebe", color=DINK2, fontsize=10, va="center")
         ax.text(60, 552, f"{_fmt(v)}×", color=DINK, fontsize=44, weight="bold", va="center")
-        ax.text(400, 552, "a atenção que caberia a ela\npelo tamanho do documento", color=DINK2, fontsize=10,
+        ax.text(400, 552, "mais atenção do que se o\nmodelo dividisse por igual", color=DINK2, fontsize=10,
                 va="center")
         rival = int(np.argmax(np.where(np.arange(20) == k, -np.inf, docs[k])))
         beaten = docs[k, rival] > v
@@ -202,8 +202,9 @@ def spotlight_figure(rels: dict):
         cax.clear(); cax.set_facecolor(DARK)
         x = np.arange(1, 21)
         cax.axhline(1.0, color=DINK2, lw=0.8, ls="--")
-        cax.annotate("parte justa (1×)", (20.4, 1.0), xytext=(0, 4), textcoords="offset points", color=DINK2,
-                     fontsize=9, va="bottom", ha="right")
+        # abaixo da linha: a curva da resposta nunca desce de 1× (mínimo medido 1,35×)
+        cax.annotate("atenção dividida por igual (1×)", (20.4, 1.0), xytext=(0, -4), textcoords="offset points",
+                     color=DINK2, fontsize=9, va="top", ha="right")
         cax.plot(x, gold, color="#3a3a3a", lw=2)  # a curva inteira, apagada, para o olho antecipar o U
         cax.plot(x[:p], gold[:p], color=GLOW(0.85), lw=2.5)
         cax.plot(p, v, "o", ms=9, color=ANSWER, mec=DARK, mew=2)
