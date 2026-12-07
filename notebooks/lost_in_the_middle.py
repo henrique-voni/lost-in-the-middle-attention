@@ -1,13 +1,18 @@
 # %% [markdown]
-# # Lost in the Middle: o que a atenção do modelo mostra
+# # Lost in the Middle em modelos pequenos: o que a atenção mostra
 #
 # Em 2023, Liu et al. mostraram que LLMs usam pior a informação que está **no meio** de um contexto
 # longo: com a resposta escondida num de 20 documentos, a acurácia forma uma curva em **U**. É alta
-# quando o documento relevante está no começo ou no fim e cai quando ele está no meio.
+# quando o documento relevante está no começo ou no fim e cai quando ele está no meio. Os modelos
+# testados eram grandes (GPT-3.5, Claude 1.3, MPT-30B, LongChat-13B). Na versão final do paper, os
+# autores também testaram o Llama-2 em três tamanhos, e o U só apareceu no de 13B e no de 70B: o de 7B
+# favorecia apenas o fim do contexto (Seção 4.3).
 #
-# Este notebook replica o experimento com os **dados do próprio paper** em três modelos open-weights
-# de famílias diferentes e olha **dentro** deles: quanta atenção o modelo dá a cada documento no
-# momento de gerar a resposta.
+# Este notebook repete o experimento, com os **dados do próprio paper**, em três **modelos pequenos**
+# de 2025, de 3 a 4 bilhões de parâmetros e de famílias diferentes: Qwen3-4B, Phi-4-mini e SmolLM3-3B.
+# Não é o mesmo cenário do paper (outros modelos, outro tamanho, outra geração), então as conclusões
+# daqui valem para esses modelos. Além do comportamento, olhamos **dentro** deles: quanta atenção o
+# modelo dá a cada documento no momento de gerar a resposta.
 #
 # - **Experimento 1 (comportamento):** acurácia × posição do documento relevante.
 # - **Experimento 2 (mecanismo):** atenção relativa em cada documento × posição do documento relevante.

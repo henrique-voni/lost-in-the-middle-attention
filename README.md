@@ -1,8 +1,9 @@
-# Lost in the Middle: o que a atenção do modelo mostra
+# Lost in the Middle em modelos pequenos: o que a atenção mostra
 
-Replicação do *Lost in the Middle* (Liu et al.) com os dados do próprio paper em três modelos open-weights
-(Qwen3-4B, Phi-4-mini, SmolLM3-3B), comparando a acurácia por posição do documento relevante com a
-atenção que o modelo dá a cada documento.
+O *Lost in the Middle* (Liu et al.) testou modelos de 7 bilhões de parâmetros para cima. Aqui o experimento é repetido, com os
+dados do próprio paper, em três modelos pequenos de 3 a 4 bilhões de parâmetros (Qwen3-4B, Phi-4-mini,
+SmolLM3-3B), comparando a acurácia por posição do documento relevante com a atenção que o modelo dá a
+cada documento.
 
 [![Open In Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/henrique-voni/lost-in-the-middle-attention/blob/main/notebooks/lost_in_the_middle.ipynb)
 
