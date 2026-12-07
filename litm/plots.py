@@ -9,7 +9,8 @@ import matplotlib.pyplot as plt  # noqa: E402
 import numpy as np  # noqa: E402
 import pandas as pd  # noqa: E402
 from matplotlib.animation import FFMpegWriter, FuncAnimation, PillowWriter  # noqa: E402
-from matplotlib.colors import LinearSegmentedColormap  # noqa: E402
+from matplotlib.colors import LinearSegmentedColormap, LogNorm  # noqa: E402
+from matplotlib.patches import FancyBboxPatch  # noqa: E402
 
 from litm.analysis import wilson_ci  # noqa: E402
 
@@ -17,7 +18,7 @@ from litm.analysis import wilson_ci  # noqa: E402
 NAMES = {"qwen3-4b": "Qwen3-4B", "phi4-mini": "Phi-4-mini", "smollm3-3b": "SmolLM3-3B"}
 COLORS = {"qwen3-4b": "#2a78d6", "phi4-mini": "#eb6834", "smollm3-3b": "#1baf7a"}
 FALLBACK = ["#2a78d6", "#eb6834", "#1baf7a", "#eda100"]
-SURFACE, INK, INK2, GRID, NEUTRAL = "#fcfcfb", "#0b0b0b", "#52514e", "#e4e3df", "#c9c8c2"
+SURFACE, INK, INK2, GRID = "#fcfcfb", "#0b0b0b", "#52514e", "#e4e3df"
 BLUES = LinearSegmentedColormap.from_list("blues", ["#cde2fb", "#6da7ec", "#2a78d6", "#1c5cab", "#0d366b"])
 STYLE = {
     "figure.facecolor": SURFACE, "axes.facecolor": SURFACE, "savefig.facecolor": SURFACE,
@@ -25,8 +26,9 @@ STYLE = {
     "xtick.color": INK2, "ytick.color": INK2, "axes.spines.top": False, "axes.spines.right": False,
     "axes.grid": True, "grid.color": GRID, "grid.linewidth": 0.6, "font.size": 10,
 }
-CAPTION = ("Dados: Liu et al. (2023), NQ-Open, 20 documentos. Atenção = último token do prompt, "
-           "média de cabeças e camadas, relativa ao tamanho do documento.")
+# Peça do post (modo escuro, dataviz): azul sequencial = atenção; laranja = identidade da resposta.
+DARK, DINK, DINK2, ANSWER = "#191919", "#f2f2f2", "#a3a3a3", "#e76624"
+GLOW = LinearSegmentedColormap.from_list("glow", ["#1f2a38", "#173f73", "#338ced", "#9cc8f7", "#eef6fe"])
 
 
 def _name(m):
@@ -125,55 +127,95 @@ def plot_layer_heatmap(rel: np.ndarray, positions: np.ndarray, model: str, path:
         plt.close(fig)
 
 
-def make_gif(rels: dict, tables: dict, path: Path, mp4: bool = True) -> None:
-    """Animação 4:5 (1080×1350): o documento relevante desliza de 1 a 20."""
-    models = list(rels)
-    positions = rels[models[0]][1]
-    bars = {m: np.stack([r[i].astype(float).mean((0, 1)) for i in range(len(p))]) for m, (r, p) in rels.items()}
-    with plt.rc_context(STYLE):
-        fig = plt.figure(figsize=(5.4, 6.75))
-        gs = fig.add_gridspec(len(models) + 1, 1, height_ratios=[1] * len(models) + [1.5],
-                              left=0.12, right=0.96, top=0.86, bottom=0.12, hspace=0.55)
-        axes = [fig.add_subplot(gs[i]) for i in range(len(models))]
-        acc_ax = fig.add_subplot(gs[-1])
-        title = fig.text(0.04, 0.955, "", fontsize=14, weight="bold")
-        fig.text(0.04, 0.915, "Lost in the Middle: quanta atenção cada um dos 20 documentos recebe",
-                 fontsize=9.5, color=INK2)
-        fig.text(0.04, 0.025, CAPTION, fontsize=6.5, color=INK2, wrap=True)
+def spotlight_frames(rels: dict) -> tuple[np.ndarray, np.ndarray]:
+    """docs[k, d] = atenção relativa no documento d+1 com o ouro na posição k+1, média dos modelos.
 
-        def draw(k):
-            p = positions[k]
-            title.set_text(f"Documento relevante na posição {p}")
-            for i, (ax, m) in enumerate(zip(axes, models)):
-                ax.clear()
-                colors = [_color(m, i) if d + 1 == p else NEUTRAL for d in range(20)]
-                ax.bar(np.arange(1, 21), bars[m][k], color=colors, width=0.8)
-                ax.axhline(1.0, color=INK2, lw=0.8, ls="--")
-                ax.set_ylim(0, bars[m].max() * 1.1)
-                ax.set_xlim(0.4, 20.6)
-                ax.set_xticks([1, 5, 10, 15, 20])
-                ax.tick_params(labelsize=8)
-                ax.set_title(_name(m), loc="left", fontsize=10, color=INK)
-                ax.grid(axis="x", visible=False)
-            acc_ax.clear()
-            for i, m in enumerate(tables):
-                t = tables[m][tables[m].position <= p]
-                acc_ax.plot(t.position, 100 * t.acc, color=_color(m, i), lw=2, marker="o", ms=6, label=_name(m))
-            acc_ax.axvline(p, color=INK2, lw=0.8, alpha=0.5)
-            lo = min(tb.acc.min() for tb in tables.values())
-            hi = max(tb.acc.max() for tb in tables.values())
-            acc_ax.set_ylim(100 * lo - 8, 100 * hi + 8)
-            acc_ax.set_xlim(0.4, 20.6)
-            acc_ax.set_xticks([1, 5, 10, 15, 20])
-            acc_ax.tick_params(labelsize=8)
-            acc_ax.set_title("Acurácia (%)", loc="left", fontsize=10)
-            acc_ax.set_xlabel("Posição do documento relevante", fontsize=9)
-            acc_ax.legend(loc="lower right", bbox_to_anchor=(1, 1), frameon=False, fontsize=8,
-                          ncol=len(tables), handlelength=1.2, borderaxespad=0.1)
+    Cada modelo é resumido antes (média sobre perguntas e camadas), então o número de camadas não pesa.
+    """
+    per_model = []
+    for rel, positions in rels.values():
+        positions = np.asarray(positions)
+        assert (np.sort(positions) == np.arange(1, 21)).all(), "a peça cobre as 20 posições"
+        per_model.append(rel.astype(float).mean((1, 2))[np.argsort(positions)])
+    docs = np.mean(per_model, 0)
+    return docs, np.diag(docs).copy()
 
-        frames = list(range(len(positions))) + [len(positions) - 1] * 6  # segura o último quadro
-        anim = FuncAnimation(fig, draw, frames=frames)
-        anim.save(path, writer=PillowWriter(fps=2), dpi=200)
-        if mp4 and shutil.which("ffmpeg"):
-            anim.save(Path(path).with_suffix(".mp4"), writer=FFMpegWriter(fps=2), dpi=200)
-        plt.close(fig)
+
+def _fmt(v):
+    return f"{v:.1f}".replace(".", ",")
+
+
+def make_gif(rels: dict, path: Path, mp4: bool = True) -> None:
+    """Peça 4:5 (1080×1350) "holofote": 20 folhas brilham pela atenção; a resposta desliza de 1 a 20."""
+    docs, gold = spotlight_frames(rels)
+    norm = LogNorm(0.5, 4.5, clip=True)  # razões: 1× fica no meio da escala, 0,65× e 4× bem separados
+    pitch, w, x0, y0, h = 48, 40, 64, 720, 240
+    lines = [0.8, 0.65, 0.8, 0.5, 0.75, 0.8, 0.6, 0.7]  # "texto" dentro das folhas, fixo entre quadros
+    fig = plt.figure(figsize=(5.4, 6.75), facecolor=DARK)
+    ax = fig.add_axes([0, 0, 1, 1])
+    cax = fig.add_axes([0.1, 0.12, 0.84, 0.17])
+
+    def draw(k):
+        p, v = k + 1, gold[k]
+        ax.clear(); ax.set_xlim(0, 1080); ax.set_ylim(0, 1350); ax.axis("off"); ax.set_facecolor(DARK)
+        ax.text(60, 1300, "Onde uma IA pequena olha\nquando você entrega\n20 documentos", color=DINK,
+                fontsize=20, weight="bold", va="top", linespacing=1.1)
+        ax.text(60, 1092, "Média de 3 modelos de 3 a 4 bilhões de parâmetros, 100 perguntas.\n"
+                "Quanto mais claro, mais atenção o modelo dá ao documento.", color=DINK2, fontsize=8.5, va="top")
+        for d in range(20):
+            x, t = x0 + d * pitch, norm(docs[k, d])
+            c = GLOW(t)
+            for grow, a in [(16, 0.05), (10, 0.08), (4, 0.14)]:  # halo: só as folhas claras brilham
+                ax.add_patch(FancyBboxPatch((x - grow, y0 - grow), w + 2 * grow, h + 2 * grow, color=c,
+                                            alpha=a * t ** 1.5, lw=0, boxstyle=f"round,pad=0,rounding_size={6 + grow}"))
+            ax.add_patch(FancyBboxPatch((x, y0), w, h, facecolor=c, lw=0, boxstyle="round,pad=0,rounding_size=6"))
+            ink = DARK if t > 0.55 else "#000000"
+            for n, f in enumerate(lines):
+                ax.plot([x + 7, x + 7 + (w - 14) * f], [y0 + h - 22 - n * 26] * 2, color=ink, lw=1.6,
+                        alpha=0.35, solid_capstyle="round")
+            if d + 1 == p:
+                ax.add_patch(FancyBboxPatch((x - 5, y0 - 5), w + 10, h + 10, fill=False, ec=ANSWER, lw=3,
+                                            boxstyle="round,pad=0,rounding_size=9"))
+                ax.annotate("resposta", (x + w / 2, y0 + h + 10), (np.clip(x + w / 2, 120, 960), y0 + h + 48),
+                            color=DINK,
+                            fontsize=10, weight="bold", ha="center",
+                            arrowprops=dict(arrowstyle="-|>", color=ANSWER, lw=2.5))
+        for x, label, ha in [(x0, "começo", "left"), (540, "meio", "center"), (x0 + 19 * pitch + w, "fim", "right")]:
+            ax.text(x, y0 - 30, label, color=DINK2, fontsize=9, ha=ha, va="top")
+        ax.text(60, 632, f"Com a resposta na posição {p}, ela recebe", color=DINK2, fontsize=10, va="center")
+        ax.text(60, 552, f"{_fmt(v)}×", color=DINK, fontsize=44, weight="bold", va="center")
+        ax.text(400, 552, "a atenção que caberia a ela\npelo tamanho do documento", color=DINK2, fontsize=10,
+                va="center")
+        rival = int(np.argmax(np.where(np.arange(20) == k, -np.inf, docs[k])))
+        beaten = docs[k, rival] > v
+        if beaten:
+            msg = f"O documento {rival + 1} (tracejado), sem a resposta, recebe {_fmt(docs[k, rival])}×"
+            ax.add_patch(FancyBboxPatch((x0 + rival * pitch - 5, y0 - 5), w + 10, h + 10, fill=False, ec=DINK,
+                                        lw=1.5, ls=(0, (4, 3)), boxstyle="round,pad=0,rounding_size=9"))
+        else:
+            msg = "Nenhum outro documento recebe tanta atenção quanto ela."
+        ax.text(60, 462, msg, color=DINK if beaten else DINK2, fontsize=9.5, va="center", weight="bold")
+        cax.clear(); cax.set_facecolor(DARK)
+        x = np.arange(1, 21)
+        cax.axhline(1.0, color=DINK2, lw=0.8, ls="--")
+        cax.text(20.4, 1.0, "parte justa (1×)", color=DINK2, fontsize=7, va="bottom", ha="right")
+        cax.plot(x, gold, color="#3a3a3a", lw=2)  # a curva inteira, apagada, para o olho antecipar o U
+        cax.plot(x[:p], gold[:p], color=GLOW(0.85), lw=2.5)
+        cax.plot(p, v, "o", ms=9, color=ANSWER, mec=DARK, mew=2)
+        cax.set_xlim(0.5, 20.5); cax.set_ylim(0, gold.max() * 1.15)
+        cax.set_xticks([1, 5, 10, 15, 20]); cax.set_yticks([])
+        cax.tick_params(colors=DINK2, labelsize=8, length=0)
+        for side in cax.spines.values():
+            side.set_visible(False)
+        cax.set_title("Atenção na resposta conforme a posição dela", color=DINK2, fontsize=8.5, loc="left")
+        ax.text(60, 36, "Qwen3-4B · Phi-4-mini · SmolLM3-3B · perguntas do NQ-Open (Liu et al., 2023)\n"
+                "github.com/henrique-voni/lost-in-the-middle-attention", color=DINK2, fontsize=6.5, va="bottom")
+
+    # ponytail: 2 quadros/s, segura o meio e o fim para dar tempo de ler o destaque
+    frames = [0] * 2 + list(range(10)) + [9] * 3 + list(range(10, 20)) + [19] * 5
+    anim = FuncAnimation(fig, draw, frames=frames)
+    anim.save(path, writer=PillowWriter(fps=2), dpi=200, savefig_kwargs={"facecolor": DARK})
+    if mp4 and shutil.which("ffmpeg"):
+        anim.save(Path(path).with_suffix(".mp4"), writer=FFMpegWriter(fps=2), dpi=200,
+                  savefig_kwargs={"facecolor": DARK})
+    plt.close(fig)
